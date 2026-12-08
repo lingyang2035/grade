@@ -21,8 +21,8 @@ import { chart } from '../charts.js';
 import { pageChoice } from './shared.js';
 
 const OVERALL_METRICS = [
-  ['grade', '年级名次'],
-  ['class', '班级名次'],
+  ['grade', '年级排名'],
+  ['class', '班级排名'],
   ['gradeShare', '年级前百分比'],
   ['classShare', '班级前百分比'],
   ['total', '总分得分率'],
@@ -62,8 +62,8 @@ function metricMeta(object, metric, subject) {
       : { unit: '分', lowerBetter: false, dataLabel: `${subject.name}得分` };
   }
   return {
-    grade: { unit: '名', lowerBetter: true, dataLabel: '年级名次' },
-    class: { unit: '名', lowerBetter: true, dataLabel: '班级名次' },
+    grade: { unit: '名', lowerBetter: true, dataLabel: '年级排名' },
+    class: { unit: '名', lowerBetter: true, dataLabel: '班级排名' },
     gradeShare: { unit: '%', lowerBetter: true, dataLabel: '年级前百分比' },
     classShare: { unit: '%', lowerBetter: true, dataLabel: '班级前百分比' },
     total: { unit: '%', lowerBetter: false, dataLabel: '总分得分率' },
@@ -97,15 +97,15 @@ function subjectDelta(current, prior, subjectId, metric) {
     if (cur.max !== pri.max) return `<span class="trend-delta-note">满分不同${caliberNote}</span>`;
     const diff = cur.score - pri.score;
     const text = Math.abs(diff) < 0.005
-      ? '较上场持平'
-      : diff > 0 ? `较上场多 ${num(diff)} 分` : `较上场少 ${num(Math.abs(diff))} 分`;
+      ? '较上一场持平'
+      : diff > 0 ? `较上一场多 ${num(diff)} 分` : `较上一场少 ${num(Math.abs(diff))} 分`;
     if (caliberDiff) return `<span class="trend-delta-note">${text}${caliberNote}</span>`;
     return `${deltaBadge(diff, '分')}<span>较上一场</span>`;
   }
   const diff = ratio(cur) - ratio(pri);
   const text = Math.abs(diff) < 0.005
-    ? '较上场持平'
-    : diff > 0 ? `较上场高 ${num(diff)} 个百分点` : `较上场低 ${num(Math.abs(diff))} 个百分点`;
+    ? '较上一场持平'
+    : diff > 0 ? `较上一场高 ${num(diff)} 个百分点` : `较上一场低 ${num(Math.abs(diff))} 个百分点`;
   if (caliberDiff) return `<span class="trend-delta-note">${text}${caliberNote}</span>`;
   return `${deltaBadge(diff, '个百分点')}<span>较上一场</span>`;
 }
@@ -136,6 +136,10 @@ function controls(object, subject, metric) {
   </div>`;
 }
 
+function hasActiveFilter() {
+  return Boolean(state.trendKind || state.trendScope || state.trendRange === 'all');
+}
+
 function filterSummary() {
   const range = state.trendRange === 'all' ? '全部场次' : '近 10 场';
   const kind = state.trendKind ? examKindLabels()[state.trendKind] : '全部类型';
@@ -144,7 +148,14 @@ function filterSummary() {
 }
 
 function filterEntry() {
-  return `<button class="trend-filter-entry" type="button" data-action="trend-filter" aria-haspopup="dialog" aria-controls="detail-dialog">${icon('filter')}<span>筛选</span><span class="trend-filter-summary">${escapeHtml(filterSummary())}</span><span class="trend-filter-arrow" aria-hidden="true">›</span></button>`;
+  const active = hasActiveFilter();
+  const count = (state.trendKind ? 1 : 0) + (state.trendScope ? 1 : 0) + (state.trendRange === 'all' ? 1 : 0);
+  return `<button class="trend-filter-entry${active ? ' is-active' : ''}" type="button" data-action="trend-filter" aria-haspopup="dialog" aria-controls="detail-dialog" aria-label="筛选：${escapeHtml(filterSummary())}">${icon('filter')}<span class="trend-filter-label">筛选</span>${count ? `<span class="trend-filter-dot" aria-hidden="true">${count}</span>` : ''}<span class="trend-filter-summary">${escapeHtml(filterSummary())}</span><span class="trend-filter-arrow" aria-hidden="true">›</span></button>`;
+}
+
+function activeFilterChip() {
+  if (!hasActiveFilter()) return '';
+  return `<p class="trend-active-filter">当前筛选：${escapeHtml(filterSummary())}</p>`;
 }
 
 function headline(latest, prior, object, metric, subject, meta) {
@@ -173,12 +184,12 @@ function pointDetail(exam, object, metric, subject) {
     const rankKind = metric === 'class' || metric === 'classShare' ? 'class' : 'grade';
     const rank = exam[`${rankKind}Rank`];
     const count = exam[`${rankKind}Count`];
-    body = `<span>${rankKind === 'class' ? '班级名次' : '年级名次'} 第 ${num(rank)} 名${count ? ` / ${num(count)} 人` : ''}</span>`;
+    body = `<span>${rankKind === 'class' ? '班级排名' : '年级排名'} 第 ${num(rank)} 名${count ? ` / ${num(count)} 人` : ''}</span>`;
   }
   return `<p class="trend-point-detail">${head} ${body}</p>`;
 }
 
-function noteLines(object, metric, shown, subject) {
+function noteLines(object, metric, shown, subject, plotted = shown) {
   const lines = [];
   if (object === 'subject') {
     const missing = shown.filter((record) => !record.scores[subject.id]);
@@ -188,9 +199,9 @@ function noteLines(object, metric, shown, subject) {
         const label = scoreStatuses()[record.scoreStatuses?.[subject.id]] || '未录入';
         labels.set(label, (labels.get(label) || 0) + 1);
       });
-      lines.push(`未绘制 ${missing.length} 场：${[...labels].map(([label, count]) => `${label} ${count} 场`).join(' · ')}；这些场次不按 0 分补线。`);
+      lines.push(`未绘制 ${missing.length} 场：${[...labels].map(([label, count]) => `${label} ${count} 场`).join(' · ')}；这些场次不计入趋势，也不按 0 分补线。`);
     }
-    const zeros = shown.filter((record) => record.scores[subject.id]?.score === 0).length;
+    const zeros = plotted.filter((record) => record.scores[subject.id]?.score === 0).length;
     if (zeros) lines.push(`其中 ${zeros} 场为真实 0 分，已按 0 绘制。`);
   } else if (metric === 'gradeShare' || metric === 'classShare') {
     const rankKind = metric === 'classShare' ? 'class' : 'grade';
@@ -212,7 +223,7 @@ function plotNote(object, metric, shown, subject) {
   }
   if (metric === 'total') return '总分得分率＝本场得分 ÷ 本场满分。计分口径或参考群体不同的场次不连成同一条线；模拟中考录齐后纳入。';
   if (metric === 'gradeShare' || metric === 'classShare') return '前百分比＝本场名次 ÷ 本场参考人数，越小越靠前；缺参考人数的场次留空。';
-  return '名次越靠前，点越高。不同参考范围或机构的场次分段显示。';
+  return '排名越靠前，点越高。不同参考范围或机构的场次分段显示。';
 }
 
 export function trendView(exams) {
@@ -226,7 +237,11 @@ export function trendView(exams) {
   const kind = state.trendKind;
   const scope = state.trendScope;
   const filtered = exams.filter((record) => (!kind || record.kind === kind) && (!scope || record.scope === scope));
-  const shown = state.trendRange === 'all' ? filtered : filtered.slice(-10);
+  const isSubject = object === 'subject';
+  const candidateExams = isSubject
+    ? filtered.filter((record) => Boolean(record.scores[subject.id]))
+    : filtered;
+  const shown = state.trendRange === 'all' ? candidateExams : candidateExams.slice(-10);
 
   const entries = shown.map((record) => metricValue(record, object, metric, subject.id));
   const values = entries.map((entry) => (entry ? entry.value : null));
@@ -238,9 +253,13 @@ export function trendView(exams) {
   const pointExam = validExams.find((record) => record.id === state.trendPointId) || latest;
 
   const dataCount = validExams.length;
-  const countText = state.trendRange === 'recent' && filtered.length > 10
-    ? `筛选后 ${filtered.length} 场，近 ${shown.length} 场中 ${dataCount} 场有${meta.dataLabel}`
-    : `筛选后 ${filtered.length} 场，${dataCount} 场有${meta.dataLabel}`;
+  const countText = isSubject
+    ? (state.trendRange === 'recent' && candidateExams.length > 10
+      ? `筛选后 ${filtered.length} 场，${candidateExams.length} 场有${meta.dataLabel}（显示近 ${shown.length} 场）`
+      : `筛选后 ${filtered.length} 场，${dataCount} 场有${meta.dataLabel}`)
+    : (state.trendRange === 'recent' && filtered.length > 10
+      ? `筛选后 ${filtered.length} 场，近 ${shown.length} 场中 ${dataCount} 场有${meta.dataLabel}`
+      : `筛选后 ${filtered.length} 场，${dataCount} 场有${meta.dataLabel}`);
 
   const plot = dataCount
     ? chart(shown, values, pointExam?.id, meta.unit, meta.lowerBetter, { fixed: true, groups, point: 'detail' })
@@ -248,12 +267,12 @@ export function trendView(exams) {
   const single = dataCount === 1 ? '<p class="plot-note">当前条件下只有 1 场有数据，暂无法形成趋势。</p>' : '';
 
   return `<article class="card trend-card trend-page">
-    ${controls(object, subject, metric)}
-    ${filterEntry()}
+    <div class="trend-controls">${controls(object, subject, metric)}${filterEntry()}</div>
+    ${activeFilterChip()}
     ${headline(latest, latestPrior, object, metric, subject, meta)}
     ${plot}${single}
     ${pointDetail(pointExam, object, metric, subject)}
     <p class="trend-summary"><strong>${countText}</strong></p>
-    ${noteLines(object, metric, shown, subject)}
-    <p class="plot-note">${plotNote(object, metric, shown, subject)}</p></article>`;
+    ${noteLines(object, metric, isSubject ? filtered : shown, subject, shown)}
+    <details class="trend-help"><summary>计算与口径说明</summary><p class="plot-note">${plotNote(object, metric, shown, subject)}</p></details></article>`;
 }

@@ -66,8 +66,9 @@ export function examSubpageHeading(title, description) {
   </header>`;
 }
 
-export function disclosure(key, title, html) {
-  const opened = document.querySelector(`[data-disclosure="${key}"]`)?.open;
+export function disclosure(key, title, html, defaultOpen = false) {
+  const existing = document.querySelector(`[data-disclosure="${key}"]`);
+  const opened = existing ? existing.open : defaultOpen;
   return `<details class="ios-disclosure" data-disclosure="${key}" ${opened ? 'open' : ''}><summary><span class="disclosure-label"><span>${title}</span><span class="row-chevron" aria-hidden="true">›</span></span></summary><div class="analysis-disclosure-body">${html}</div></details>`;
 }
 
@@ -85,13 +86,13 @@ export function overviewStats(exam, previous) {
   const comparable = current?.signature && current.signature === prior?.signature && sameGroup(exam, previous);
   let scoreChange = '待录入科目成绩';
   if (current?.partialMock) scoreChange = `已录入 ${current.count} / ${subjects().length} 科`;
-  else if (comparable) scoreChange = `${deltaBadge(current.score - prior.score, '分')} <span>较上次 · ${current.count} 科</span>`;
-  else if (current) scoreChange = `已录入 ${current.count} 科${prior ? ' · 与上次口径不同' : ''}`;
+  else if (comparable) scoreChange = `${deltaBadge(current.score - prior.score, '分')} <span>较上一场 · ${current.count} 科</span>`;
+  else if (current) scoreChange = `已录入 ${current.count} 科${prior ? ' · 与上一场口径不同' : ''}`;
   const stageTarget = target();
   const gap = exam.gradeRank && stageTarget ? Math.max(0, exam.gradeRank - stageTarget) : null;
   const rankValue = (kind) => (exam[`${kind}Rank`] ? `第 ${num(exam[`${kind}Rank`])}` : '—');
   const rankSuffix = (kind) => (!exam[`${kind}Rank`] ? '' : exam[`${kind}Count`] ? `/ ${num(exam[`${kind}Count`])} 人` : '名');
-  const targetDetail = stageTarget ? `<span>年级前 ${num(stageTarget)} 名</span>` : '<span>尚未设置目标</span>';
+  const targetDetail = stageTarget ? `<span>年级前 ${num(stageTarget)} 名</span>` : '<span>未设置目标</span>';
   return `<div class="stats">
       ${stat(current?.partialMock ? '已录小计' : '本场总分', 'score', '', scoreValue(current), current ? `/ ${num(current.max)} 分` : '', scoreChange, true)}
       ${stat('班级排名', 'people', 'green', rankValue('class'), rankSuffix('class'), rankDetails(exam, previous, 'class'))}
@@ -159,15 +160,32 @@ export function paperLossComparison(exam) {
 
 export function subjectTable(exam, previous, showLink = true) {
   const focus = new Set(priorities(exam).map((subject) => subject.id));
-  return `<article class="card subject-card"><div class="card-heading"><div><h3>${icon('book')}学科表现</h3><p>得分率＝得分 ÷ 满分。所有已录入成绩计入本场总分。</p></div>${showLink ? `<button class="link" data-view="subjects">查看单科趋势 ${icon('right')}</button>` : ''}</div>
-    <div class="table-wrap"><table><thead><tr><th scope="col">学科</th><th scope="col">本次得分</th><th scope="col">满分</th><th scope="col">本次得分率</th><th scope="col">较上次得分率</th><th scope="col">复盘标记</th></tr></thead><tbody>
+  const mobileRows = subjects().map((subject) => {
+    const entry = exam.scores[subject.id];
+    const value = ratio(entry);
+    const isFocus = focus.has(subject.id);
+    const badge = !entry
+      ? `<span class="badge">${scoreStatuses()[exam.scoreStatuses?.[subject.id]] || '未录入'}</span>`
+      : isFocus
+        ? '<span class="badge down">优先复盘</span>'
+        : '';
+    const change = entry ? subjectChange(exam, previous, subject.id) : '';
+    const scorePart = entry
+      ? `<span class="subject-mobile-score"><strong>${num(entry.score)}</strong><small> / ${num(entry.max)} 分</small></span><span class="subject-mobile-rate">${percent(value)}</span>`
+      : '';
+    return `<div class="subject-mobile-row"><div class="subject-mobile-top"><span class="subject-mobile-name"><button class="subject-name" data-subject="${subject.id}">${subject.name}</button>${badge}</span><span class="subject-mobile-val">${scorePart}</span></div>${entry ? `<div class="subject-mobile-bar"><span class="progress-track" aria-hidden="true"><span class="progress-fill ${isFocus ? 'attention' : ''}" style="width:${value}%"></span></span><span class="subject-mobile-delta">${change}</span></div>` : ''}</div>`;
+  }).join('');
+  return `<article class="card subject-card"><div class="card-heading"><div><h3>${icon('book')}学科表现</h3><p>得分率＝得分 ÷ 满分。所有已录入成绩计入本场总分。</p></div>${showLink ? `<button class="link" data-view="subjects">查看能力分析 ${icon('right')}</button>` : ''}</div>
+    <div class="subject-table-desktop table-wrap"><table><thead><tr><th scope="col">学科</th><th scope="col">本场得分</th><th scope="col">满分</th><th scope="col">本场得分率</th><th scope="col">较上一场得分率</th><th scope="col">复盘标记</th></tr></thead><tbody>
     ${subjects().map((subject) => {
       const entry = exam.scores[subject.id];
       const value = ratio(entry);
       const mark = !entry ? `<span class="badge">${scoreStatuses()[exam.scoreStatuses?.[subject.id]] || '未录入'}</span>` : focus.has(subject.id) ? '<span class="badge down">优先复盘</span>' : '<span class="faint">—</span>';
       const bar = entry ? `<span class="progress"><span class="progress-track" aria-hidden="true"><span class="progress-fill ${focus.has(subject.id) ? 'attention' : ''}" style="width:${value}%"></span></span>${percent(value)}</span>` : '—';
       return `<tr><td><button class="subject-name" data-subject="${subject.id}">${subject.name}</button></td><td>${entry ? num(entry.score) : '—'}</td><td>${entry ? num(entry.max) : '—'}</td><td>${bar}</td><td>${subjectChange(exam, previous, subject.id)}</td><td>${mark}</td></tr>`;
-    }).join('')}</tbody></table></div>${exam.note ? `<p class="note"><b>本次复盘笔记</b>　${escapeHtml(exam.note)}</p>` : ''}</article>`;
+    }).join('')}</tbody></table></div>
+    <div class="subject-table-mobile">${mobileRows}</div>
+    ${exam.note ? `<p class="note"><b>本场复盘笔记</b>　${escapeHtml(exam.note)}</p>` : ''}</article>`;
 }
 
 export function priorityCard(exam, previous) {
@@ -175,14 +193,14 @@ export function priorityCard(exam, previous) {
   const scoredCore = subjects().filter((subject) => !subject.optional && exam.scores[subject.id]);
   const bestRate = scoredCore.length > 1 ? Math.max(...scoredCore.map((subject) => ratio(exam.scores[subject.id]))) : null;
   const bestSubjects = scoredCore.filter((subject) => ratio(exam.scores[subject.id]) === bestRate).map((subject) => subject.name).join('、');
-  return `<article class="card"><div class="card-heading"><div><h3>${icon('target')}本次复盘重点</h3><p>按核心科目得分率，先看最低的两科。</p></div><span class="badge down">按得分率</span></div>
+  return `<article class="card"><div class="card-heading"><div><h3>${icon('target')}本场复盘重点</h3><p>按核心科目得分率，先看最低的两科。</p></div><span class="badge down">按得分率</span></div>
     ${focus.length ? `<div class="priority-list">${focus.map((subject, index) => {
       const value = ratio(exam.scores[subject.id]);
       const prior = ratio(previous?.scores[subject.id]);
       return `<div class="priority"><span class="priority-num">0${index + 1}</span><div><button class="subject-name priority-name" data-subject="${subject.id}">${subject.name}</button>${prior !== null ? ` ${subjectChange(exam, previous, subject.id)}` : ''}<p>${subject.action}</p></div><span class="priority-rate">${percent(value)}</span></div>`;
     }).join('')}</div>` : '<div class="empty">录入核心科目成绩后生成复盘重点。</div>'}
-    <div class="priority-footer"><span>结合试卷确认具体错因</span><button class="link" data-view="subjects">查看学科分析 ${icon('right')}</button></div>
-    ${bestRate === null ? '' : `<div class="highlight">${icon('award')}本次核心科目最高得分率<b>${bestSubjects} ${percent(bestRate)}</b></div>`}</article>`;
+    <div class="priority-footer"><span>结合试卷确认具体错因</span><button class="link" data-view="subjects">查看能力分析 ${icon('right')}</button></div>
+    ${bestRate === null ? '' : `<div class="highlight">${icon('award')}本场核心科目最高得分率<b>${bestSubjects} ${percent(bestRate)}</b></div>`}</article>`;
 }
 
 export function formChoiceField(name, label, options, selected, placeholder = '', { required = false, attributes = '' } = {}) {

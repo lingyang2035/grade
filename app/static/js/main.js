@@ -29,6 +29,7 @@ function checkFlexGap() {
 
 function goTo(view) {
   if (view === 'analysis') core.state.analysisSection = 'current';
+  if (view !== 'analysis') core.state.trendReturn = null;
   if (view !== 'history') core.state.savedExamId = null;
   core.state.view = view;
   render();
@@ -51,7 +52,11 @@ function render() {
   core.state.selectedId = exam?.id ?? null;
 
 
-  const parentView = { review: 'history', analysis: 'overview' };
+  document.body.dataset.view = core.state.view;
+  const parentView = {
+    review: 'history',
+    analysis: core.state.trendReturn?.view === 'subjects' ? 'subjects' : 'overview',
+  };
   const navView = parentView[core.state.view] || core.state.view;
   document.querySelectorAll('.nav [data-view]').forEach((button) => {
     if (button.dataset.view === navView) button.setAttribute('aria-current', 'page');
@@ -63,7 +68,26 @@ function render() {
   const stageTarget = core.target();
   document.querySelector('#hero-goal').textContent = stageTarget
     ? `${core.isDemo() ? '示例目标' : '阶段目标'} · 年级前 ${core.num(stageTarget)} 名`
-    : '阶段目标 · 尚未设置';
+    : '阶段目标 · 未设置';
+  const pendingTasks = core.tasks().filter((task) => !task.result);
+  const overdueTasks = pendingTasks.filter((task) => task.due && task.due < core.today()).length;
+  document.querySelectorAll('.mobile-nav button[data-view="week"]').forEach((button) => {
+    let badge = button.querySelector('.nav-badge');
+    if (pendingTasks.length) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'nav-badge';
+        badge.setAttribute('aria-hidden', 'true');
+        button.append(badge);
+      }
+      badge.textContent = pendingTasks.length > 99 ? '99+' : String(pendingTasks.length);
+      badge.classList.toggle('is-overdue', overdueTasks > 0);
+      button.setAttribute('aria-label', `练习，${pendingTasks.length} 项待复测`);
+    } else {
+      badge?.remove();
+      button.removeAttribute('aria-label');
+    }
+  });
   const name = boot.user.name || '用户';
   document.querySelector('#identity-label').innerHTML = `<span class="avatar" aria-hidden="true">${core.escapeHtml(name.charAt(0))}</span><span>${core.escapeHtml(name)}</span>`;
   modeMenu.querySelectorAll('[data-mode]').forEach((button) => {
@@ -499,6 +523,7 @@ document.addEventListener('click', async (event) => {
     return;
   }
   if (data.subject) {
+    if (document.querySelector('#score-dialog')?.contains(button)) dialogs.closeScore();
     core.state.subject = data.subject;
     core.state.abilityTab = 'single';
     core.state.abilityReturn = core.state.view === 'analysis' ? core.state.analysisSection : null;
@@ -592,6 +617,7 @@ document.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'show-analysis') {
+    core.state.trendReturn = null;
     goTo('analysis');
     return;
   }
@@ -603,7 +629,22 @@ document.addEventListener('click', async (event) => {
     window.scrollTo(0, 0);
     return;
   }
+  if (action === 'back-from-trend') {
+    const back = core.state.trendReturn;
+    core.state.trendReturn = null;
+    if (back?.view === 'subjects') {
+      core.state.abilityTab = back.abilityTab || 'single';
+      core.state.subject = back.subject || core.state.subject;
+      core.state.view = 'subjects';
+    } else {
+      core.state.view = 'overview';
+    }
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (action === 'show-trend') {
+    core.state.trendReturn = null;
     core.state.analysisSection = 'trend';
     core.state.view = 'analysis';
     render();
@@ -611,6 +652,9 @@ document.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'subject-trend') {
+    core.state.trendReturn = core.state.view === 'subjects'
+      ? { view: 'subjects', abilityTab: core.state.abilityTab, subject: core.state.subject }
+      : null;
     core.state.trendObject = 'subject';
     core.state.trendSubject = button.dataset.trendSubject || core.state.subject;
     core.state.trendSubjectMetric = 'rate';

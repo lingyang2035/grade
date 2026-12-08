@@ -79,7 +79,7 @@ function heatmapHtml(rows, chartExams) {
         ? `<td style="background:${heat(value)}">${Math.round(value)}</td>`
         : '<td class="heat-empty">–</td>';
     }).join('');
-    return `<tr><th scope="row">${escapeHtml(subject.name)}</th>${cells}</tr>`;
+    return `<tr><th scope="row"><button type="button" class="subject-name heatmap-subject" data-subject="${escapeHtml(subject.id)}">${escapeHtml(subject.name)}</button></th>${cells}</tr>`;
   }).join('');
   return `<div class="table-wrap"><table class="heatmap-table"><thead><tr><th scope="col"></th>${chartExams.map((record) => `<th scope="col">${escapeHtml(dateLabel(record.date))}</th>`).join('')}</tr></thead><tbody>${heatBody}</tbody></table></div>`;
 }
@@ -94,18 +94,20 @@ function abilityProfile(exams) {
     { key: 'low·stable', title: '稳定短板 · 水平低且稳', hint: '需要系统补基础，这类提分最扎实', cls: 'q-gap' },
     { key: 'low·volatile', title: '潜力未稳 · 水平低且波动', hint: '时好时坏，先复盘失分原因，再针对练习', cls: 'q-guard' },
   ];
-  const names = (list) => list.map(({ subject }) => subject.name).join('、') || '—';
+  const subjectChips = (list) => (list.length
+    ? list.map(({ subject }) => `<button type="button" class="profile-q-chip" data-subject="${escapeHtml(subject.id)}">${escapeHtml(subject.name)}</button>`).join('')
+    : '<span class="faint">—</span>');
   const quadBody = quadrants.map(({ key, title, hint, cls }) => {
     const list = rows.filter(({ profile }) => profile.status === key);
-    return `<div class="profile-q"><b class="${cls}">${title}</b><span class="profile-q-list">${names(list)}</span><span class="profile-q-hint">${hint}</span></div>`;
+    return `<div class="profile-q"><b class="${cls}">${title}</b><span class="profile-q-list">${subjectChips(list)}</span><span class="profile-q-hint">${hint}</span></div>`;
   }).join('');
   const insufficient = rows.filter(({ profile }) => profile.status === 'insufficient');
   const noTarget = rows.filter(({ profile }) => profile.status === 'no-target');
-  const extra = [
-    insufficient.length ? `证据不足：${names(insufficient)}` : '',
-    noTarget.length ? `未设目标：${names(noTarget)}` : '',
-  ].filter(Boolean).join('　');
-  const quadrantHtml = `<div class="profile-quadrant">${quadBody}</div>${extra ? `<p class="profile-extra">${escapeHtml(extra)}</p>` : ''}`;
+  const extraParts = [
+    insufficient.length ? `<span class="profile-extra-group"><span>证据不足：</span>${subjectChips(insufficient)}</span>` : '',
+    noTarget.length ? `<span class="profile-extra-group"><span>未设目标：</span>${subjectChips(noTarget)}</span>` : '',
+  ].filter(Boolean);
+  const quadrantHtml = `<div class="profile-quadrant">${quadBody}</div>${extraParts.length ? `<div class="profile-extra">${extraParts.join('')}</div>` : ''}`;
 
   const radarBlock = axes.length >= 3
     ? `<div class="zoom-trigger" data-action="zoom" data-zoom="radar" role="button" tabindex="0" aria-label="放大查看学科雷达">${radarHtml(axes)}</div>`

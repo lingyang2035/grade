@@ -14,6 +14,7 @@ export const state = {
   abilityGroup: 'topic',
   abilityTab: 'profile',
   abilityReturn: null,
+  trendReturn: null,
   savedExamId: null,
   settingsTab: 'account',
   historyKindFilter: '',
@@ -181,11 +182,11 @@ export function rankDelta(exam, previous, kind) {
   const priorRank = previous?.[`${kind}Rank`];
   const count = exam[`${kind}Count`];
   const priorCount = previous?.[`${kind}Count`];
-  if (!rank || !priorRank) return '缺少上次或本次排名';
+  if (!rank || !priorRank) return '缺少上一场或本场排名';
   if (!sameGroup(exam, previous)) return '考试类型、范围或机构不同';
   if (!count || !priorCount) return '缺少参考人数';
-  if (count === priorCount) return `${deltaBadge(priorRank - rank, '名')} <span>较上次</span>`;
-  return `${deltaBadge(100 * (priorRank / priorCount - rank / count), '个百分点')} <span>较上次排名占比</span>`;
+  if (count === priorCount) return `${deltaBadge(priorRank - rank, '名')} <span>较上一场</span>`;
+  return `${deltaBadge(100 * (priorRank / priorCount - rank / count), '个百分点')} <span>较上一场排名占比</span>`;
 }
 
 export function rankShareLabel(exam, kind) {

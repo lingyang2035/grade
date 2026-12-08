@@ -3,11 +3,13 @@ import {
   evidence,
   examTotal,
   icon,
+  isDemo,
   num,
   phoneLayout,
   scoreValue,
   state,
   tasks,
+  today,
 } from '../core.js';
 import { trendView } from './trend.js';
 import {
@@ -37,7 +39,13 @@ export function mobileOverview(exams, exam, showHeading = true) {
     const share = rankShare(exam, kind);
     return `<div><span>${label}</span><strong>${place ? `第 ${num(place)} 名` : '未录入'}</strong>${share ? `<small>${share}</small>` : ''}</div>`;
   };
-  return `<div class="phone-overview">${showHeading ? mobilePageHeading('学习总览') : ''}
+  const add = !isDemo() ? `<button class="link action-link page-action" data-action="add">${icon('plus')}录入考试</button>` : '';
+  const pendingTasks = tasks().filter((task) => !task.result);
+  const overdueCount = pendingTasks.filter((task) => task.due && task.due < today()).length;
+  const pendingRow = pendingTasks.length
+    ? `<button class="ios-row row-action" data-view="week"><strong>待复测练习</strong><span class="ios-row-end"><span class="badge ${overdueCount ? 'down' : 'brand'}">${pendingTasks.length} 项${overdueCount ? ` · ${overdueCount} 项已过建议日期` : ''}</span><span class="row-chevron" aria-hidden="true">›</span></span></button>`
+    : '';
+  return `<div class="phone-overview">${showHeading ? mobilePageHeading('学习总览', add) : ''}
     <div class="context-toolbar">${examSelector(exams, exam, true)}</div>
     <section class="ios-group" aria-label="本场考试成绩">
       <button class="phone-score" data-action="score-detail" aria-haspopup="dialog" aria-controls="score-dialog">
@@ -49,6 +57,7 @@ export function mobileOverview(exams, exam, showHeading = true) {
     <div class="phone-links ios-group" aria-label="考试操作">
       <button class="ios-row row-action" data-view="analysis"><strong>成绩分析</strong><span class="ios-row-end">趋势与对照 <span class="row-chevron" aria-hidden="true">›</span></span></button>
       <button class="ios-row row-action" data-review="${escapeHtml(exam.id)}"><strong>复盘本场</strong><span class="ios-row-end">题目与错因 <span class="row-chevron" aria-hidden="true">›</span></span></button>
+      ${pendingRow}
     </div></div>`;
 }
 
@@ -75,15 +84,19 @@ export function analysisView(exams, exam, previous) {
     panel = phoneLayout() ? examComparison(exams, exam) : `<article class="card">${examComparison(exams, exam)}</article>`;
   } else {
     panel = `<div class="ios-group">
-      ${disclosure('targets', '目标对照', targetComparison(exam))}
+      ${disclosure('targets', '目标对照', targetComparison(exam), true)}
       ${disclosure('ranks', '本场排名与目标', overviewStats(exam, previous))}
       ${disclosure('losses', '卷面失分', paperLossComparison(exam))}
-      ${disclosure('priority', '本次复盘重点', priorityCard(exam, previous))}
+      ${disclosure('priority', '本场复盘重点', priorityCard(exam, previous))}
       ${disclosure('scores', '各科成绩明细', subjectTable(exam, previous))}
     </div>`;
   }
+  const backFromAbility = state.trendReturn?.view === 'subjects';
+  const backButton = backFromAbility
+    ? '<button class="link" type="button" data-action="back-from-trend" aria-label="返回能力分析"><span aria-hidden="true">‹</span>能力分析</button>'
+    : '<button class="link" type="button" data-view="overview" aria-label="返回学习总览"><span aria-hidden="true">‹</span>学习总览</button>';
   return `<div class="analysis-page"><header class="compact-page-head">
-    <div class="compact-page-head-row"><h2>成绩分析</h2><button class="link" type="button" data-view="overview" aria-label="返回学习总览"><span aria-hidden="true">‹</span>学习总览</button></div>
+    <div class="compact-page-head-row"><h2>成绩分析</h2>${backButton}</div>
     ${state.analysisSection === 'trend' ? '' : examSelector(exams, exam, true)}
     </header>
     <div class="analysis-tabs" role="group" aria-label="成绩分析栏目">
